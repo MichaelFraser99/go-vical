@@ -21,6 +21,12 @@ jobs:
           - target: FuzzVICALDecode
             pkg: .
             crashers: testdata/fuzz/FuzzVICALDecode
+          - target: FuzzVerifyRICAL
+            pkg: .
+            crashers: testdata/fuzz/FuzzVerifyRICAL
+          - target: FuzzRICALDecode
+            pkg: .
+            crashers: testdata/fuzz/FuzzRICALDecode
           - target: FuzzDecode
             pkg: ./internal/cose/
             crashers: internal/cose/testdata/fuzz/FuzzDecode

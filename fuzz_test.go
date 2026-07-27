@@ -54,3 +54,20 @@ func FuzzVICALDecode(f *testing.F) {
 		_, _ = vical.Decode(data)
 	})
 }
+
+func FuzzVerifyRICAL(f *testing.F) {
+	_, roots := validSigned(f) // reuse existing helper for an empty-ish roots pool
+	f.Add([]byte{0x00})
+	f.Add([]byte{0x84})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _, _ = vical.VerifyRICAL(data, roots)
+	})
+}
+
+func FuzzRICALDecode(f *testing.F) {
+	f.Add([]byte{0xa0})
+	f.Add([]byte{0x00})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = vical.DecodeRICAL(data)
+	})
+}

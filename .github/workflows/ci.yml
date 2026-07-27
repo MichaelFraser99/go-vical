@@ -60,4 +60,6 @@ jobs:
         run: |
           go test -run '^$' -fuzz '^FuzzVerify$' -fuzztime=30s .
           go test -run '^$' -fuzz '^FuzzVICALDecode$' -fuzztime=30s .
+          go test -run '^$' -fuzz '^FuzzVerifyRICAL$' -fuzztime=30s .
+          go test -run '^$' -fuzz '^FuzzRICALDecode$' -fuzztime=30s .
           go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime=30s ./internal/cose/
