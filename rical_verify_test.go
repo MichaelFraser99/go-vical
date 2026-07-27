@@ -2,6 +2,7 @@ package vical_test
 
 import (
 	"crypto/x509"
+	"errors"
 	"testing"
 
 	"github.com/MichaelFraser99/go-vical"
@@ -54,7 +55,8 @@ func TestVerifyRICALRejectsTamperedPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	sign1[len(sign1)-1] ^= 0xFF
-	if _, _, err := vical.VerifyRICAL(sign1, rootPool); err == nil {
-		t.Fatal("expected VerifyRICAL to reject a tampered envelope")
+	_, _, err = vical.VerifyRICAL(sign1, rootPool)
+	if err == nil || !errors.Is(err, vical.ErrSignature) {
+		t.Fatalf("expected ErrSignature on a tampered envelope, got: %v", err)
 	}
 }
