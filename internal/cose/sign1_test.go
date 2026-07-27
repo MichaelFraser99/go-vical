@@ -182,10 +182,19 @@ func TestEncodeDecodeX5ChainProtected(t *testing.T) {
 		t.Fatalf("x5chain not read from protected header: %+v", m.X5Chain)
 	}
 	var ph map[int64]cbor.RawMessage
-	if err := cbor.Unmarshal(m.Protected, &ph); err != nil {
+	if err := dec.Unmarshal(m.Protected, &ph); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := ph[33]; !ok {
 		t.Fatal("protected header missing x5chain (label 33)")
+	}
+}
+
+func TestEncodeProtectedEmptyChainWhenProtectedErrors(t *testing.T) {
+	if _, err := EncodeProtected(-7, nil, true); err == nil {
+		t.Fatal("EncodeProtected with empty chain and x5InProtected must error")
+	}
+	if _, err := Encode([]byte{0xa0}, nil, true, []byte("p"), []byte("s")); err != nil {
+		t.Fatalf("Encode with x5InProtected must not re-validate chain (already embedded in protected), got error: %v", err)
 	}
 }

@@ -47,14 +47,20 @@
 //
 // # RICAL
 //
-// RICAL follows the same publish/verify shape, with two profile differences:
-// the signer chain goes in the PROTECTED x5chain header (not unprotected), and
-// the signer profile (Table F.1) requires only the contentCommitment key usage
-// — no Extended Key Usage OID exists for RICAL.
+// RICAL follows the same publish/verify shape as [NewBuilder]/[Verify], with
+// two profile differences: the signer chain goes in the PROTECTED x5chain
+// header (not unprotected), and the signer profile (Table F.1) requires only
+// the contentCommitment key usage — no Extended Key Usage OID exists for
+// RICAL. Build a list with [NewRICALBuilder], add each reader-authority
+// certificate, then [RICALBuilder.Sign] with a [crypto.Signer]:
 //
 //	sign1, err := vical.NewRICALBuilder("My RICAL Provider", "org.iso.18013.5.1.reader_authentication").
 //	    AddCertificate(readerCADER, true).
 //	    Sign(signer, [][]byte{signerCertDER})
+//
+// [VerifyRICAL] checks the signature, validates the signer certificate
+// against the RICAL profile, builds a chain to roots within the validity
+// window, and returns the decoded list only if all of that succeeds:
 //
 //	r, signer, err := vical.VerifyRICAL(sign1, roots)
 //
