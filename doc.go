@@ -1,9 +1,15 @@
-// Package vical builds, signs, and verifies ISO/IEC 18013-5:2021 VICALs
-// (Verified Issuer Certificate Authority Lists, Annex C): a COSE_Sign1-signed
-// CBOR trust list of issuer CA certificates. It depends only on
-// github.com/MichaelFraser99/go-cbor and the standard library.
+// Package vical builds, signs, and verifies VICALs and RICALs from ISO/IEC
+// 18013-5 second edition (DIS): COSE_Sign1-signed CBOR trust lists of CA
+// certificates. It depends only on github.com/MichaelFraser99/go-cbor and the
+// standard library.
 //
-// # Publishing
+// A VICAL (Verified Issuer Certificate Authority List, Annex C) lists issuer
+// (IACA) certificates. A RICAL (Reader Identity Certificate Authority List,
+// Annex F) lists reader-authority certificates; RICAL support tracks the DIS
+// and is subject to change before the standard is published (see "RICAL"
+// below).
+//
+// # Publishing a VICAL
 //
 // Build a list with [NewBuilder], add each issuer (IACA) certificate, then Sign
 // with a [crypto.Signer] (an in-memory key, or an HSM/KMS handle):
@@ -16,14 +22,14 @@
 // [Builder.AddCertificate] parses each IACA certificate and derives its
 // serialNumber, ski, issuer, subject, and validity dates; you supply only the
 // docType and any optional metadata. Sign produces the untagged COSE_Sign1
-// bytes, with the signer certificate chain (leaf-first) in the x5chain header,
-// and picks the COSE algorithm from the signer's key type.
+// bytes, with the signer certificate chain (leaf-first) in the unprotected
+// x5chain header, and picks the COSE algorithm from the signer's key type.
 //
-// # Verifying
+// # Verifying a VICAL
 //
 // [Verify] checks the signature, validates the signer certificate against the
-// VICAL profile, builds a chain to roots within the validity window, and returns
-// the decoded list only if all of that succeeds:
+// VICAL profile, builds a chain to roots within the validity window, checks
+// notAfter if set, and returns the decoded list only if all of that succeeds:
 //
 //	v, signer, err := vical.Verify(sign1, roots) // roots *x509.CertPool
 //
@@ -38,6 +44,26 @@
 // ISO/IEC 18013-5 Table C.1 profile: it must carry the mdlVICAL Extended Key
 // Usage OID (see [MDLVICALExtKeyUsageOID]), set the contentCommitment key-usage
 // bit, and use a supported key. Sign does not enforce this; Verify does.
+//
+// # RICAL
+//
+// RICAL follows the same publish/verify shape, with two profile differences:
+// the signer chain goes in the PROTECTED x5chain header (not unprotected), and
+// the signer profile (Table F.1) requires only the contentCommitment key usage
+// — no Extended Key Usage OID exists for RICAL.
+//
+//	sign1, err := vical.NewRICALBuilder("My RICAL Provider", "org.iso.18013.5.1.reader_authentication").
+//	    AddCertificate(readerCADER, true).
+//	    Sign(signer, [][]byte{signerCertDER})
+//
+//	r, signer, err := vical.VerifyRICAL(sign1, roots)
+//
+// [RICAL] is defined by ISO/IEC 18013-5 second edition (DIS) Annex F, which is
+// not yet published and may change. The isTrustAnchor and aki fields follow the
+// DIS prose rather than its CDDL (which omits them), and trustConstraints uses
+// the corrected spelling for the DIS CDDL's "trustContraints" typo. This
+// package does not implement latestRicalUrl/vicalURL retrieval or enforce
+// [TrustConstraint] — both are consumer responsibilities.
 //
 // # Algorithms
 //

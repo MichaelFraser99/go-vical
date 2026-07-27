@@ -1,6 +1,8 @@
 # go-vical
 
-A zero-dependency Go library for **VICAL** (Verified Issuer Certificate Authority List) — the COSE_Sign1-signed CBOR trust list defined in [ISO/IEC 18013-5:2021](https://www.iso.org/standard/69084.html) Annex C. Built for **publishing** VICALs (a VICAL Provider signing a trust list) and for verifying them. Depends only on [`go-cbor`](https://github.com/MichaelFraser99/go-cbor) and the Go standard library.
+A zero-dependency Go library for **VICAL** (Verified Issuer Certificate Authority List) and **RICAL** (Reader Identity Certificate Authority List) — the COSE_Sign1-signed CBOR trust lists defined in ISO/IEC 18013-5 second edition (DIS), Annexes C and F. Built for **publishing** these lists (a Provider signing a trust list) and for verifying them. Depends only on [`go-cbor`](https://github.com/MichaelFraser99/go-cbor) and the Go standard library.
+
+> **RICAL is draft-tracking.** It follows the ISO/IEC 18013-5 *second edition (DIS)*, which is not yet published and may change. See [RICAL](#rical) below before depending on it.
 
 ```go
 import "github.com/MichaelFraser99/go-vical"
@@ -12,11 +14,14 @@ import "github.com/MichaelFraser99/go-vical"
 sign1, err := vical.NewBuilder("My VICAL Provider").
     SetIssueID(7).
     SetNextUpdate(time.Now().AddDate(0, 1, 0)).
+    SetNotAfter(time.Now().AddDate(1, 0, 0)).
     AddCertificate(iacaDER, []string{"org.iso.18013.5.1.mDL"}, vical.IssuingCountry("GB")).
     Sign(signer, [][]byte{signerCertDER})
 ```
 
 `AddCertificate` parses the IACA certificate and **derives** its `serialNumber`, `ski`, `issuer`, `subject`, and validity dates — you supply only the `docType` (required) and any optional metadata. `signer` is a `crypto.Signer`, so an HSM/KMS/PKCS#11 key works as well as an in-memory one. `Sign` produces the untagged COSE_Sign1 bytes, with the signer certificate chain (leaf-first) in the `x5chain` header.
+
+`SetNotAfter` sets the DIS §C.1.7.1 hard expiry — `Verify` rejects the VICAL once `notAfter` has passed. `SetVicalURL` sets the DIS §C.1.7.3 retrieval-endpoint field; this library only carries it, it does not fetch it.
 
 **Signer certificate requirements.** `Sign` does not itself validate the signer certificate, but for the output to pass `Verify` the signer certificate must meet the ISO/IEC 18013-5 Table C.1 profile:
 
@@ -30,7 +35,7 @@ sign1, err := vical.NewBuilder("My VICAL Provider").
 v, signer, err := vical.Verify(sign1, roots) // roots *x509.CertPool
 ```
 
-`Verify` checks the COSE_Sign1 signature, validates the signer certificate against the VICAL profile (Table C.1: the `mdlVICAL` EKU, key usage, key/algorithm consistency), builds the certificate chain to `roots` within the validity window, and returns the decoded VICAL. Use `vical.At(t)` to verify as of a specific time.
+`Verify` checks the COSE_Sign1 signature, validates the signer certificate against the VICAL profile (Table C.1: the `mdlVICAL` EKU, key usage, key/algorithm consistency), builds the certificate chain to `roots` within the validity window, rejects the VICAL if its `notAfter` has passed, and returns the decoded VICAL. Use `vical.At(t)` to verify as of a specific time.
 
 Trust-anchor lookups on the decoded list:
 
@@ -39,6 +44,36 @@ v.FindBySKI(ski)                                  // []CertificateInfo
 v.FindByDocType("org.iso.18013.5.1.mDL")
 v.IsTrusted(mdlIACACert, "org.iso.18013.5.1.mDL") // bool
 ```
+
+## RICAL
+
+RICAL (Annex F) lists reader-authority CA certificates instead of issuer CAs. The API mirrors VICAL's:
+
+```go
+sign1, err := vical.NewRICALBuilder("My RICAL Provider", "org.iso.18013.5.1.reader_authentication").
+    AddCertificate(readerCADER, true /* isTrustAnchor */, vical.RICALIssuingCountry("GB")).
+    Sign(signer, [][]byte{signerCertDER})
+
+r, signer, err := vical.VerifyRICAL(sign1, roots)
+r.TrustAnchors() // []RICALCertificateInfo marked isTrustAnchor
+r.FindBySKI(ski)
+```
+
+Two profile differences from VICAL, both enforced by `VerifyRICAL` (Table F.1):
+
+- **`x5chain` is carried in the PROTECTED header**, not unprotected — the signer chain is authenticated as part of the signed payload, unlike VICAL.
+- **No Extended Key Usage is required.** There is no mdlRICAL OID; the signer certificate need only set the `contentCommitment` key-usage bit.
+
+**Draft-standard caveat.** RICAL follows the ISO/IEC 18013-5 *second edition (DIS)*, which is unpublished and may change incompatibly. In particular:
+
+- `isTrustAnchor` and `aki` on `RICALCertificateInfo` follow the DIS prose — they're absent from the DIS's own CDDL.
+- `trustConstraints` uses the corrected spelling; the DIS CDDL has a typo (`trustContraints`).
+- `TrustConstraint` is carried opaquely (`Extensions map[string]any`) because the DIS defines no concrete constraint types yet.
+
+**Not implemented (consumer responsibility):**
+
+- Fetching `vicalURL` / `latestRicalUrl` — this library only parses the field, it does not perform HTTP retrieval.
+- Enforcing `TrustConstraint` — the DIS defines no constraints to enforce; the library only parses and carries them through `Verify`/`Decode`.
 
 ## Algorithms
 
