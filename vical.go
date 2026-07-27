@@ -16,8 +16,10 @@ type VICAL struct {
 	Date             time.Time         `cbor:"date"`
 	VICALIssueID     *uint64           `cbor:"vicalIssueID,omitzero"`
 	NextUpdate       *time.Time        `cbor:"nextUpdate,omitzero"`
+	NotAfter         *time.Time        `cbor:"notAfter,omitzero"`
 	CertificateInfos []CertificateInfo `cbor:"certificateInfos"`
 	Extensions       map[string]any    `cbor:"extensions,omitzero"`
+	VicalURL         string            `cbor:"vicalURL,omitzero"`
 }
 
 // CertificateInfo describes a single issuer CA certificate entry within a VICAL.

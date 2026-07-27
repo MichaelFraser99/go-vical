@@ -25,8 +25,14 @@ func (b *Builder) SetDate(t time.Time) *Builder { b.v.Date = t.UTC(); return b }
 // SetNextUpdate sets the VICAL's nextUpdate field.
 func (b *Builder) SetNextUpdate(t time.Time) *Builder { u := t.UTC(); b.v.NextUpdate = &u; return b }
 
+// SetNotAfter sets the VICAL's notAfter field (the hard expiry, DIS 18013-5 §C.1.7.1).
+func (b *Builder) SetNotAfter(t time.Time) *Builder { u := t.UTC(); b.v.NotAfter = &u; return b }
+
 // SetIssueID sets the VICAL's vicalIssueID field.
 func (b *Builder) SetIssueID(id uint64) *Builder { b.v.VICALIssueID = &id; return b }
+
+// SetVicalURL sets the VICAL's vicalURL field (the retrieval endpoint, DIS §C.1.7.3).
+func (b *Builder) SetVicalURL(url string) *Builder { b.v.VicalURL = url; return b }
 
 // CertOption customizes a CertificateInfo added via Builder.AddCertificate.
 type CertOption func(*CertificateInfo)

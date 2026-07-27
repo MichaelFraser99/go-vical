@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MichaelFraser99/go-vical"
+	"github.com/MichaelFraser99/go-vical/internal/testca"
 )
 
 func TestVICALRoundTrip(t *testing.T) {
@@ -102,5 +103,32 @@ func TestVICALMarshalCBORDeterministic(t *testing.T) {
 	}
 	if !bytes.Equal(b1, b2) {
 		t.Fatalf("expected identical bytes across marshal calls:\n%x\n%x", b1, b2)
+	}
+}
+
+func TestVICALDISFieldsRoundTrip(t *testing.T) {
+	na := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	der, _ := testca.Self(t)
+	v, err := vical.NewBuilder("Prov").
+		SetNotAfter(na).
+		SetVicalURL("https://example/vical").
+		AddCertificate(der, []string{"org.iso.18013.5.1.mDL"}).
+		Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := v.MarshalCBOR()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := vical.Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NotAfter == nil || !got.NotAfter.Equal(na) {
+		t.Fatalf("notAfter round-trip failed: %v", got.NotAfter)
+	}
+	if got.VicalURL != "https://example/vical" {
+		t.Fatalf("vicalURL round-trip failed: %q", got.VicalURL)
 	}
 }
