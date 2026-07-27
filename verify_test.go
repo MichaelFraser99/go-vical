@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/MichaelFraser99/go-vical"
 	"github.com/MichaelFraser99/go-vical/internal/testca"
@@ -122,5 +123,23 @@ func TestVerifyRejectsMalformed(t *testing.T) {
 	}
 	if _, _, err := vical.Verify([]byte{0xff, 0x00, 0x01}, nil); !errors.Is(err, vical.ErrMalformed) {
 		t.Fatalf("Verify(garbage) = %v, want ErrMalformed", err)
+	}
+}
+
+func TestVerifyRejectsExpiredVICAL(t *testing.T) {
+	der, key := testca.Self(t)
+	past := time.Now().Add(-24 * time.Hour)
+	sign1, err := vical.NewBuilder("Prov").
+		SetNotAfter(past).
+		AddCertificate(der, []string{"org.iso.18013.5.1.mDL"}).
+		Sign(key, [][]byte{der})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	cert, _ := x509.ParseCertificate(der)
+	roots.AddCert(cert)
+	if _, _, err := vical.Verify(sign1, roots); err == nil {
+		t.Fatal("expected Verify to reject a VICAL past its notAfter")
 	}
 }

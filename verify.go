@@ -90,5 +90,8 @@ func Verify(sign1 []byte, roots *x509.CertPool, opts ...VerifyOption) (*VICAL, *
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
+	if v.NotAfter != nil && cfg.at.After(*v.NotAfter) {
+		return nil, nil, fmt.Errorf("%w: VICAL expired (notAfter %s)", ErrMalformed, v.NotAfter.Format(time.RFC3339))
+	}
 	return v, &VerifiedSigner{Certificate: signerCert, Chain: builtChain}, nil
 }
