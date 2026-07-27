@@ -43,7 +43,7 @@ func TestVerifyWithRegisteredAlgorithm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sign1, err := cose.Encode(protected, cose.Headers{X5Chain: [][]byte{der}}, payload, rawSig)
+	sign1, err := cose.Encode(protected, [][]byte{der}, false, payload, rawSig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestVerifyNilAlgorithmVerifyDoesNotPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sign1, err := cose.Encode(protected, cose.Headers{X5Chain: [][]byte{der}}, payload, rawSig)
+	sign1, err := cose.Encode(protected, [][]byte{der}, false, payload, rawSig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,11 +170,11 @@ func TestVerifyRejectsUnsupportedAlgorithm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	protected, err := cose.EncodeProtected(-9)
+	protected, err := cose.EncodeProtected(-9, msg.X5Chain, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bogus, err := cose.Encode(protected, cose.Headers{Alg: -9, X5Chain: msg.X5Chain}, payload, msg.Signature)
+	bogus, err := cose.Encode(protected, msg.X5Chain, false, payload, msg.Signature)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestVerifyAuthenticatesProtectedHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	envelope, err := cose.Encode(tampered, cose.Headers{X5Chain: msg.X5Chain}, msg.Payload, msg.Signature)
+	envelope, err := cose.Encode(tampered, msg.X5Chain, false, msg.Payload, msg.Signature)
 	if err != nil {
 		t.Fatal(err)
 	}

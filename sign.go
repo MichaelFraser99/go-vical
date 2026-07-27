@@ -35,7 +35,7 @@ func Sign(v *VICAL, signer crypto.Signer, chain [][]byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	protected, err := cose.EncodeProtected(alg.ID)
+	protected, err := cose.EncodeProtected(alg.ID, chain, false)
 	if err != nil {
 		return nil, err
 	}
@@ -59,5 +59,5 @@ func Sign(v *VICAL, signer crypto.Signer, chain [][]byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("vical: signing: %w", err)
 	}
-	return cose.Encode(protected, cose.Headers{Alg: alg.ID, X5Chain: chain}, payload, signature)
+	return cose.Encode(protected, chain, false, payload, signature)
 }

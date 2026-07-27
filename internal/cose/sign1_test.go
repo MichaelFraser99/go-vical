@@ -17,7 +17,7 @@ func mustMarshal(t *testing.T, v any) []byte {
 }
 
 func TestDecodeMalformed(t *testing.T) {
-	goodProtected, err := EncodeProtected(-7)
+	goodProtected, err := EncodeProtected(-7, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestDecodeMalformed(t *testing.T) {
 }
 
 func TestSigStructureShape(t *testing.T) {
-	protected, err := EncodeProtected(-7)
+	protected, err := EncodeProtected(-7, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestSigStructureShape(t *testing.T) {
 }
 
 func TestEncodeDecodeRoundTripSingleCert(t *testing.T) {
-	protected, err := EncodeProtected(-7)
+	protected, err := EncodeProtected(-7, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestEncodeDecodeRoundTripSingleCert(t *testing.T) {
 	signature := []byte{0x0a, 0x0b, 0x0c}
 	cert := []byte{0xde, 0xad, 0xbe, 0xef}
 
-	data, err := Encode(protected, Headers{Alg: -7, X5Chain: [][]byte{cert}}, payload, signature)
+	data, err := Encode(protected, [][]byte{cert}, false, payload, signature)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestEncodeDecodeRoundTripSingleCert(t *testing.T) {
 }
 
 func TestEncodeDecodeRoundTripMultiCert(t *testing.T) {
-	protected, err := EncodeProtected(-7)
+	protected, err := EncodeProtected(-7, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestEncodeDecodeRoundTripMultiCert(t *testing.T) {
 	signature := []byte{0x0a, 0x0b, 0x0c}
 	certs := [][]byte{{0x01, 0x02}, {0x03, 0x04}, {0x05, 0x06}}
 
-	data, err := Encode(protected, Headers{Alg: -7, X5Chain: certs}, payload, signature)
+	data, err := Encode(protected, certs, false, payload, signature)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,11 +127,11 @@ func TestEncodeDecodeRoundTripMultiCert(t *testing.T) {
 }
 
 func TestEncodeNoX5Chain(t *testing.T) {
-	protected, err := EncodeProtected(-7)
+	protected, err := EncodeProtected(-7, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Encode(protected, Headers{Alg: -7}, []byte{0x01}, []byte{0x02}); err == nil {
+	if _, err := Encode(protected, nil, false, []byte{0x01}, []byte{0x02}); err == nil {
 		t.Fatal("want error for empty X5Chain, got nil")
 	}
 }
@@ -143,5 +143,49 @@ func TestDecodeWrongElementCount(t *testing.T) {
 	}
 	if _, err := Decode(data); err == nil {
 		t.Fatal("want error for wrong element count, got nil")
+	}
+}
+
+func TestEncodeDecodeX5ChainUnprotected(t *testing.T) {
+	protected, err := EncodeProtected(-7, [][]byte{{0x01}, {0x02}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := Encode(protected, [][]byte{{0x01}, {0x02}}, false, []byte("payload"), []byte("sig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Decode(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Alg != -7 || len(m.X5Chain) != 2 || string(m.Payload) != "payload" {
+		t.Fatalf("got alg=%d x5=%d payload=%q", m.Alg, len(m.X5Chain), m.Payload)
+	}
+}
+
+func TestEncodeDecodeX5ChainProtected(t *testing.T) {
+	chain := [][]byte{{0xAA}}
+	protected, err := EncodeProtected(-7, chain, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := Encode(protected, chain, true, []byte("p"), []byte("s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Decode(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.X5Chain) != 1 || m.X5Chain[0][0] != 0xAA {
+		t.Fatalf("x5chain not read from protected header: %+v", m.X5Chain)
+	}
+	var ph map[int64]cbor.RawMessage
+	if err := cbor.Unmarshal(m.Protected, &ph); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ph[33]; !ok {
+		t.Fatal("protected header missing x5chain (label 33)")
 	}
 }

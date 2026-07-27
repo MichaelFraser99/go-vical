@@ -34,17 +34,25 @@ func mustDec() cbor.Decoding {
 	return d
 }
 
-// Headers holds the COSE header parameters used by go-vical: the signature
-// algorithm and the x5chain certificate chain.
-type Headers struct {
-	Alg     int64
-	X5Chain [][]byte
+// x5ChainValue returns the CBOR x5chain value: a bstr for one cert, an array of bstr for more.
+func x5ChainValue(chain [][]byte) any {
+	if len(chain) == 1 {
+		return chain[0]
+	}
+	return chain
 }
 
-// EncodeProtected returns the CBOR-encoded protected header bstr containing
-// only the alg parameter: {1: alg}.
-func EncodeProtected(alg int64) ([]byte, error) {
-	return enc.Marshal(map[int64]any{labelAlg: alg})
+// EncodeProtected returns the CBOR-encoded protected header bstr: {1: alg}, plus {33: x5chain}
+// when x5InProtected.
+func EncodeProtected(alg int64, chain [][]byte, x5InProtected bool) ([]byte, error) {
+	h := map[int64]any{labelAlg: alg}
+	if x5InProtected {
+		if len(chain) == 0 {
+			return nil, errors.New("cose: x5chain must contain at least one certificate")
+		}
+		h[labelX5Chain] = x5ChainValue(chain)
+	}
+	return enc.Marshal(h)
 }
 
 // SigStructure returns the CBOR encoding of the COSE Sig_structure used as
@@ -53,19 +61,17 @@ func SigStructure(protected, payload []byte) ([]byte, error) {
 	return enc.Marshal([]any{"Signature1", protected, []byte{}, payload})
 }
 
-// Encode returns the untagged COSE_Sign1 encoding of the given protected
-// header bytes, unprotected headers, payload and signature.
-func Encode(protected []byte, h Headers, payload, signature []byte) ([]byte, error) {
-	var x5 any
-	switch len(h.X5Chain) {
-	case 0:
-		return nil, errors.New("cose: x5chain must contain at least one certificate")
-	case 1:
-		x5 = h.X5Chain[0]
-	default:
-		x5 = h.X5Chain
+// Encode returns the untagged COSE_Sign1 encoding. When x5InProtected, chain is already carried
+// in protected and the unprotected header is empty; otherwise chain is placed in the unprotected
+// x5chain header.
+func Encode(protected []byte, chain [][]byte, x5InProtected bool, payload, signature []byte) ([]byte, error) {
+	unprotected := map[int64]any{}
+	if !x5InProtected {
+		if len(chain) == 0 {
+			return nil, errors.New("cose: x5chain must contain at least one certificate")
+		}
+		unprotected[labelX5Chain] = x5ChainValue(chain)
 	}
-	unprotected := map[int64]any{labelX5Chain: x5}
 	return enc.Marshal([]any{protected, unprotected, payload, signature})
 }
 
@@ -102,7 +108,13 @@ func Decode(data []byte) (*Message, error) {
 	if err := dec.Unmarshal(raw[1], &up); err != nil {
 		return nil, fmt.Errorf("cose: unprotected header not a map: %w", err)
 	}
-	if x5, ok := up[labelX5Chain]; ok {
+	if x5, ok := ph[labelX5Chain]; ok {
+		chain, err := decodeX5Chain(x5)
+		if err != nil {
+			return nil, err
+		}
+		m.X5Chain = chain
+	} else if x5, ok := up[labelX5Chain]; ok {
 		chain, err := decodeX5Chain(x5)
 		if err != nil {
 			return nil, err
