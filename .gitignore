@@ -1,0 +1,13 @@
+# Design/process docs — kept local, never committed
+/docs/superpowers/
+.superpowers
+
+# Go build & test artifacts
+*.test
+*.out
+coverage.*
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

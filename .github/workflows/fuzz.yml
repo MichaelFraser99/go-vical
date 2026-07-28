@@ -1,0 +1,100 @@
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: FuzzVerify
+            pkg: .
+            crashers: testdata/fuzz/FuzzVerify
+          - target: FuzzVICALDecode
+            pkg: .
+            crashers: testdata/fuzz/FuzzVICALDecode
+          - target: FuzzDecode
+            pkg: ./internal/cose/
+            crashers: internal/cose/testdata/fuzz/FuzzDecode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Restore fuzz corpus
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build/fuzz
+          key: fuzz-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-${{ matrix.target }}-
+      - name: Fuzz (45m)
+        run: go test -run '^$' -fuzz "^${{ matrix.target }}$" -fuzztime=45m ${{ matrix.pkg }}
+      - name: Upload reproducers
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-reproducers-${{ matrix.target }}
+          path: ${{ matrix.crashers }}
+          if-no-files-found: ignore
+
+  promote-reproducers:
+    needs: fuzz
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download reproducers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: fuzz-reproducers-*
+          path: reproducers
+      - name: Open PR with reproducers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          found=0
+          for d in reproducers/fuzz-reproducers-*/; do
+            [ -d "$d" ] || continue
+            target="${d#reproducers/fuzz-reproducers-}"
+            target="${target%/}"
+            case "$target" in
+              FuzzDecode) dest="internal/cose/testdata/fuzz/$target" ;;
+              *) dest="testdata/fuzz/$target" ;;
+            esac
+            if [ -n "$(find "$d" -type f 2>/dev/null)" ]; then
+              mkdir -p "$dest"
+              cp -R "$d". "$dest/"
+              found=1
+            fi
+          done
+          if [ "$found" = 0 ]; then
+            echo "No reproducers to promote"
+            exit 0
+          fi
+          git add testdata internal/cose/testdata 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Reproducers already present in repo"
+            exit 0
+          fi
+          branch="fuzz-reproducer/${{ github.run_id }}-${{ github.run_attempt }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -m "fuzz: add crash reproducers from run ${{ github.run_id }}"
+          git push origin "$branch"
+          gh pr create \
+            --head "$branch" \
+            --title "fuzz: crash reproducers from run ${{ github.run_id }}" \
+            --body "A scheduled fuzz run found crashing input(s). Reproducers were added under \`testdata/fuzz/\` and/or \`internal/cose/testdata/fuzz/\`. Review, confirm they reproduce locally, and merge to lock them in as regression seeds."
